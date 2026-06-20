@@ -1,0 +1,550 @@
+--[[
+  FMKH ULTIMATE v8
+  - Full AI disable (destroys all NPC scripts)
+  - Complete god mode + limb protection
+  - Auto-farm with smart targeting
+  - Auto-redeploy on death / no targets
+  - Hub auto-detection
+  - Modern UI
+]]
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local LP = Players.LocalPlayer
+local Events = ReplicatedStorage:WaitForChild("Events")
+local Server = Events:WaitForChild("Server")
+local Client = Events:WaitForChild("Client")
+local Combat = Server:WaitForChild("Combat")
+local WeaponEvent = Server:WaitForChild("WeaponEvent")
+local Blocking = Server:WaitForChild("Blocking")
+local RS = game:GetService("RunService")
+
+local MISSION_KEYS = {"Mission1", "Mission2", "Mission3", "Mission_HK_1", "Mission_HK_2", "Mission_HK_3"}
+local HUB_PLACE = 4863916053
+
+-- Disable all NPC AI scripts immediately
+local function disableAllNPCs()
+    local npcs = Workspace:FindFirstChild("NPCs")
+    if not npcs then return end
+    for _, npc in ipairs(npcs:GetChildren()) do
+        for _, child in ipairs(npc:GetChildren()) do
+            if child:IsA("Script") then
+                child:Destroy()
+            end
+        end
+    end
+end
+disableAllNPCs()
+
+-- UI
+local g = Instance.new("ScreenGui")
+g.Name = "FMKH_v8"
+g.ResetOnSpawn = false
+g.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+g.Parent = LP:WaitForChild("PlayerGui")
+
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 280, 0, 320)
+main.Position = UDim2.new(0.5, -140, 0.5, -160)
+main.BackgroundColor3 = Color3.fromRGB(10, 10, 25)
+main.BackgroundTransparency = 0.08
+main.Active = true
+main.Draggable = true
+main.Parent = g
+local uc = Instance.new("UICorner", main)
+uc.CornerRadius = UDim.new(0, 12)
+
+local border = Instance.new("Frame")
+border.Size = UDim2.new(1, 0, 0, 2)
+border.BackgroundColor3 = Color3.fromRGB(0, 200, 255)
+border.Position = UDim2.new(0, 0, 0, 0)
+border.Parent = main
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 30)
+title.Position = UDim2.new(0, 0, 0, 10)
+title.BackgroundTransparency = 1
+title.Text = "FMKH ULTIMATE"
+title.TextColor3 = Color3.fromRGB(255, 255, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 18
+title.Parent = main
+
+local subtitle = Instance.new("TextLabel")
+subtitle.Size = UDim2.new(1, 0, 0, 16)
+subtitle.Position = UDim2.new(0, 0, 0, 36)
+subtitle.BackgroundTransparency = 1
+subtitle.Text = "Kaiju Hunter v8"
+subtitle.TextColor3 = Color3.fromRGB(100, 200, 255)
+subtitle.Font = Enum.Font.Gotham
+subtitle.TextSize = 11
+subtitle.Parent = main
+
+-- Status indicator
+local statusDot = Instance.new("Frame")
+statusDot.Size = UDim2.new(0, 8, 0, 8)
+statusDot.Position = UDim2.new(0, 18, 0, 62)
+statusDot.BackgroundColor3 = Color3.fromRGB(0, 255, 100)
+statusDot.Parent = main
+local sdc = Instance.new("UICorner", statusDot)
+sdc.CornerRadius = UDim.new(1, 0)
+
+local statusText = Instance.new("TextLabel")
+statusText.Size = UDim2.new(1, -40, 0, 14)
+statusText.Position = UDim2.new(0, 32, 0, 59)
+statusText.BackgroundTransparency = 1
+statusText.Text = "Ready"
+statusText.TextColor3 = Color3.fromRGB(180, 180, 180)
+statusText.Font = Enum.Font.Gotham
+statusText.TextSize = 11
+statusText.TextXAlignment = Enum.TextXAlignment.Left
+statusText.Parent = main
+
+-- Start/Stop button
+local startBtn = Instance.new("TextButton")
+startBtn.Size = UDim2.new(1, -20, 0, 34)
+startBtn.Position = UDim2.new(0, 10, 0, 80)
+startBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
+startBtn.Text = "START FARM"
+startBtn.TextColor3 = Color3.new(1, 1, 1)
+startBtn.Font = Enum.Font.GothamBold
+startBtn.TextSize = 14
+startBtn.Parent = main
+local sbc = Instance.new("UICorner", startBtn)
+sbc.CornerRadius = UDim.new(0, 8)
+
+-- Status info boxes
+local function createInfoBox(parent, yPos, label, initial)
+    local bg = Instance.new("Frame")
+    bg.Size = UDim2.new(0.5, -12, 0, 40)
+    bg.Position = UDim2.new(0, 10, 0, yPos)
+    bg.BackgroundColor3 = Color3.fromRGB(15, 15, 35)
+    bg.Parent = parent
+    local bgc = Instance.new("UICorner", bg)
+    bgc.CornerRadius = UDim.new(0, 6)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -10, 0, 14)
+    lbl.Position = UDim2.new(0, 5, 0, 3)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = label
+    lbl.TextColor3 = Color3.fromRGB(120, 120, 140)
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 9
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = bg
+    local val = Instance.new("TextLabel")
+    val.Size = UDim2.new(1, -10, 0, 18)
+    val.Position = UDim2.new(0, 5, 0, 18)
+    val.BackgroundTransparency = 1
+    val.Text = initial
+    val.TextColor3 = Color3.fromRGB(200, 200, 220)
+    val.Font = Enum.Font.GothamBold
+    val.TextSize = 13
+    val.TextXAlignment = Enum.TextXAlignment.Left
+    val.Parent = bg
+    return val
+end
+
+local hpBox = createInfoBox(main, 124, "HEALTH", "650/650")
+local bossBox = createInfoBox(main, 124, "BOSS HP", "--")
+local dpsBox = createInfoBox(main, 172, "DPS", "0")
+local statusBox = createInfoBox(main, 172, "MISSION", "Idle")
+hpBox.Position = UDim2.new(0, 10, 0, 124)
+bossBox.Position = UDim2.new(0.5, 2, 0, 124)
+dpsBox.Position = UDim2.new(0, 10, 0, 172)
+statusBox.Position = UDim2.new(0.5, 2, 0, 172)
+
+-- Log
+local logBg = Instance.new("Frame")
+logBg.Size = UDim2.new(1, -20, 0, 100)
+logBg.Position = UDim2.new(0, 10, 0, 220)
+logBg.BackgroundColor3 = Color3.fromRGB(8, 8, 20)
+logBg.Parent = main
+local lbc = Instance.new("UICorner", logBg)
+lbc.CornerRadius = UDim.new(0, 6)
+
+local logScroll = Instance.new("ScrollingFrame")
+logScroll.Size = UDim2.new(1, -8, 1, -8)
+logScroll.Position = UDim2.new(0, 4, 0, 4)
+logScroll.BackgroundTransparency = 1
+logScroll.BorderSizePixel = 0
+logScroll.ScrollBarThickness = 2
+logScroll.ScrollBarImageColor3 = Color3.fromRGB(0, 200, 255)
+logScroll.CanvasSize = UDim2.new(0, 0, 1, 0)
+logScroll.Parent = logBg
+local logLayout = Instance.new("UIListLayout", logScroll)
+logLayout.SortOrder = Enum.SortOrder.LayoutOrder
+logLayout.Padding = UDim.new(0, 1)
+
+function addLog(msg)
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(1, -4, 0, 12)
+    l.BackgroundTransparency = 1
+    l.Text = os.date("%H:%M:%S") .. " " .. msg
+    l.TextColor3 = Color3.fromRGB(180, 180, 200)
+    l.Font = Enum.Font.Gotham
+    l.TextSize = 9
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.RichText = true
+    l.Parent = logScroll
+    logScroll.CanvasSize = UDim2.new(0, 0, 0, logLayout.AbsoluteContentSize.Y)
+    task.wait()
+    logScroll.CanvasPosition = Vector2.new(0, math.max(0, logScroll.CanvasSize.Y.Offset - logScroll.AbsoluteSize.Y))
+end
+
+addLog("NPC AI disabled")
+
+-- Joint system
+local jointDefs = {
+    Neck = {"Head", "UpperTorso"},
+    Waist = {"UpperTorso", "LowerTorso"},
+    RootJoint = {"HumanoidRootPart", "LowerTorso"},
+    LeftHip = {"LowerTorso", "LeftUpperLeg"},
+    RightHip = {"LowerTorso", "RightUpperLeg"},
+    LeftKnee = {"LeftUpperLeg", "LeftLowerLeg"},
+    RightKnee = {"RightUpperLeg", "RightLowerLeg"},
+    LeftAnkle = {"LeftLowerLeg", "LeftFoot"},
+    RightAnkle = {"RightLowerLeg", "RightFoot"},
+    LeftShoulder = {"UpperTorso", "LeftUpperArm"},
+    RightShoulder = {"UpperTorso", "RightUpperArm"},
+    LeftElbow = {"LeftUpperArm", "LeftLowerArm"},
+    RightElbow = {"RightUpperArm", "RightLowerArm"},
+    LeftWrist = {"LeftLowerArm", "LeftHand"},
+    RightWrist = {"RightLowerArm", "RightHand"},
+}
+
+function recreateJoints(char)
+    for name, parts in pairs(jointDefs) do
+        local existing = char:FindFirstChild(name)
+        if not existing or not existing:IsA("Motor6D") then
+            local p0 = char:FindFirstChild(parts[1])
+            local p1 = char:FindFirstChild(parts[2])
+            if p0 and p1 then
+                local j = Instance.new("Motor6D")
+                j.Name = name
+                j.Part0 = p0
+                j.Part1 = p1
+                j.Parent = char
+            end
+        end
+    end
+end
+
+function safeTeleport(char, targetCF)
+    recreateJoints(char)
+    char:PivotTo(targetCF)
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        local dest = CFrame.new(hrp.Position - Vector3.new(0, 0.5, 0))
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") and part ~= hrp then
+                part.CanQuery = false
+                part.CanCollide = false
+                part.CanTouch = false
+                part.CFrame = dest
+            end
+        end
+    end
+end
+
+-- Heartbeat
+local dpsAccum = 0
+local dpsTimer = 0
+
+RS.Heartbeat:Connect(function()
+    local char = LP.Character
+    if not char then return end
+
+    -- Clear stun/emp/frozen/ragdoll
+    for _, attr in ipairs({"Stunned", "EMP", "Frozen", "Ragdoll"}) do
+        if char:GetAttribute(attr) == true then
+            char:SetAttribute(attr, false)
+        end
+    end
+
+    -- Kill NPC AI persistently
+    disableAllNPCs()
+
+    -- Cloak
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then
+            part.CanQuery = false
+            part.CanCollide = false
+        end
+    end
+
+    -- God mode
+    local hum = char:FindFirstChild("Humanoid")
+    if hum then
+        if hum.MaxHealth < 650 then hum.MaxHealth = 650 end
+        if hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end
+        pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, false) end)
+        pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Seated, false) end)
+        pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false) end)
+        pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.PhysicsImpact, false) end)
+        hpBox.Text = string.format("%.0f/%.0f", hum.Health, hum.MaxHealth)
+    end
+
+    -- Destroy killer remotes
+    local _ld = LP:FindFirstChild("LimbDamage")
+    if _ld then _ld:Destroy() end
+    _ld = ReplicatedStorage.Events.Client:FindFirstChild("LimbDamage")
+    if _ld then _ld:Destroy() end
+    _ld = ReplicatedStorage.Events.Client:FindFirstChild("EquipmentCinematic")
+    if _ld then _ld:Destroy() end
+    local pg = LP:FindFirstChild("PlayerGui")
+    if pg then
+        local hud = pg:FindFirstChild("HUD")
+        if hud then
+            local hudFrame = hud:FindFirstChild("HUD")
+            if hudFrame then
+                local pf = hudFrame:FindFirstChild("PowerFailure")
+                if pf then pf:Destroy() end
+            end
+        end
+    end
+
+    recreateJoints(char)
+
+    -- DPS calc
+    dpsTimer = dpsTimer + 1
+    if dpsTimer >= 60 then
+        dpsBox.Text = tostring(math.floor(dpsAccum / dpsTimer * 60))
+        dpsAccum = 0
+        dpsTimer = 0
+    end
+end)
+
+-- Patch LimbHandler
+task.spawn(function()
+    task.wait(0.5)
+    local ok, mod = pcall(function()
+        return require(LP.PlayerGui.HUD.Main.LimbHandler)
+    end)
+    if ok and mod and mod.Limb then
+        mod.Limb.OnBroken = function() end
+        addLog("LimbHandler patched")
+    end
+end)
+
+-- Apply god mode to character
+function applyGod(char)
+    task.spawn(function()
+        task.wait(0.3)
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if hrp then
+            for _, part in ipairs(char:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.CanTouch = false
+                    part.CanQuery = false
+                    part.CanCollide = false
+                    part.Transparency = 0.5
+                end
+            end
+        end
+        local hum = char:FindFirstChild("Humanoid")
+        if hum then
+            hum.BreakJointsOnDeath = false
+            hum.HealthChanged:Connect(function(hp)
+                if hp > 0 and hp < hum.MaxHealth then
+                    hum.MaxHealth = 650
+                    hum.Health = 650
+                end
+            end)
+        end
+    end)
+end
+
+LP.CharacterAdded:Connect(function(char)
+    task.wait(0.3)
+    applyGod(char)
+    disableAllNPCs()
+end)
+if LP.Character then applyGod(LP.Character) end
+
+-- Hub auto-entry
+spawn(function()
+    while task.wait(1) do
+        if game.PlaceId == HUB_PLACE then
+            for _, key in ipairs(MISSION_KEYS) do
+                local ok, res = pcall(function()
+                    local Signal = require(ReplicatedStorage.Modules.Signal)
+                    return Signal.InvokeServer("Mainframe:TeleportToCampaignMission", key)
+                end)
+                if ok and res then addLog("Hub: " .. key .. " -> " .. tostring(res)) end
+            end
+            task.wait(10)
+        end
+    end
+end)
+
+function findTargets()
+    local t = {}
+    local char = LP.Character
+    if not (char and char:FindFirstChild("HumanoidRootPart")) then return t end
+    local npcs = Workspace:FindFirstChild("NPCs")
+    if npcs then
+        for _, v in ipairs(npcs:GetChildren()) do
+            local h = v:FindFirstChild("Humanoid")
+            local r = v:FindFirstChild("HumanoidRootPart")
+            if h and h.Health and h.Health > 0 and r then
+                table.insert(t, {model=v, root=r, humanoid=h})
+            end
+        end
+    end
+    return t
+end
+
+local lastEquip = 0
+function ensureWeapon()
+    if tick() - lastEquip < 5 then return end
+    lastEquip = tick()
+    WeaponEvent:FireServer("Equip/Unequip", "MidnightWinter", "Claws")
+    Blocking:FireServer("Start")
+    task.wait(0.05)
+    Blocking:FireServer("Stop")
+end
+
+function attackTarget(rootRef)
+    local char = LP.Character
+    if not (char and rootRef and rootRef:IsA("BasePart")) then return end
+    ensureWeapon()
+    local bp = rootRef.Position
+    local hits = 0
+    for i = 1, 40 do
+        bp = rootRef.Position
+        local angle = i * 0.15
+        local xOff = math.sin(angle) * 5
+        local zOff = math.cos(angle) * 5 - 5
+        safeTeleport(char, CFrame.lookAt(
+            Vector3.new(bp.X + xOff, bp.Y + 3, bp.Z + zOff), bp
+        ))
+        Combat:FireServer("Swing")
+        dpsAccum = dpsAccum + 15
+        task.wait(0.04)
+    end
+end
+
+function redeploy()
+    addLog("Redeploying...")
+    statusText.Text = "Redeploying..."
+    for _, key in ipairs(MISSION_KEYS) do
+        local ok, res = pcall(function()
+            local Signal = require(ReplicatedStorage.Modules.Signal)
+            return Signal.InvokeServer("Mainframe:TeleportToCampaignMission", key)
+        end)
+        if ok and res ~= nil then
+            addLog("Redeploy: " .. key .. " -> " .. tostring(res))
+            if type(res) == "string" and res:find("Teleporting") then
+                return
+            end
+        end
+    end
+end
+
+-- Farm loop
+function farmLoop()
+    addLog("Farming started")
+    ensureWeapon()
+    disableAllNPCs()
+
+    local lastLog = 0
+    local noTargetTimer = 0
+
+    while running do
+        local char = LP.Character
+        if not char then
+            statusText.Text = "Waiting for character..."
+            task.wait(1)
+            continue
+        end
+
+        disableAllNPCs()
+
+        local hum = char:FindFirstChild("Humanoid")
+        if hum then
+            if hum.Health <= 0 then
+                addLog("DEATH - redeploying")
+                statusText.Text = "DIED - redeploying"
+                statusDot.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+                redeploy()
+                task.wait(10)
+                continue
+            end
+            if hum.MaxHealth < 650 then hum.MaxHealth = 650 end
+            if hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end
+        end
+
+        local targets = findTargets()
+        if #targets == 0 then
+            statusText.Text = "No targets found"
+            statusBox.Text = "Searching..."
+            noTargetTimer = noTargetTimer + 1
+            if noTargetTimer >= 10 then
+                addLog("No targets for 10s - redeploying")
+                redeploy()
+                noTargetTimer = 0
+                task.wait(10)
+            else
+                task.wait(1)
+            end
+            continue
+        end
+
+        noTargetTimer = 0
+        local t = targets[1]
+        if not (t.root and t.root.Parent) then task.wait(0.1); continue end
+
+        statusText.Text = "Farming " .. t.model.Name
+        statusBox.Text = t.model.Name
+        bossBox.Text = string.format("%.0f/%.0f", t.humanoid.Health, t.humanoid.MaxHealth)
+        statusDot.BackgroundColor3 = Color3.fromRGB(0, 255, 100)
+
+        if tick() - lastLog > 5 then
+            lastLog = tick()
+            addLog(string.format("%s HP: %.0f/%.0f", t.model.Name, t.humanoid.Health, t.humanoid.MaxHealth))
+        end
+
+        local safety = 0
+        while running and t.humanoid and t.humanoid.Parent and t.humanoid.Health > 0 and safety < 999 do
+            local c = LP.Character
+            if not c then break end
+            local h = c:FindFirstChild("Humanoid")
+            if h and h.Health <= 0 then break end
+            if h and h.MaxHealth < 650 then h.MaxHealth = 650 end
+            if h and h.Health < h.MaxHealth then h.Health = h.MaxHealth end
+
+            disableAllNPCs()
+            bossBox.Text = string.format("%.0f/%.0f", t.humanoid.Health, t.humanoid.MaxHealth)
+
+            attackTarget(t.root)
+            safeTeleport(c, CFrame.lookAt(t.root.Position + Vector3.new(0, 30, 0), t.root.Position))
+            task.wait(0.3)
+            safety = safety + 1
+        end
+    end
+
+    statusText.Text = "Stopped"
+    statusDot.BackgroundColor3 = Color3.fromRGB(255, 100, 0)
+    addLog("Farm stopped")
+end
+
+-- Button handler
+local running = false
+startBtn.MouseButton1Click:Connect(function()
+    running = not running
+    if running then
+        startBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+        startBtn.Text = "STOP FARM"
+        statusDot.BackgroundColor3 = Color3.fromRGB(0, 255, 100)
+        task.spawn(farmLoop)
+    else
+        startBtn.BackgroundColor3 = Color3.fromRGB(0, 200, 100)
+        startBtn.Text = "START FARM"
+        statusDot.BackgroundColor3 = Color3.fromRGB(255, 100, 0)
+    end
+end)
+
+addLog("FMKH v8 loaded")
+ensureWeapon()
